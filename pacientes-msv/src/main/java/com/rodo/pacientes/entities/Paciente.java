@@ -51,7 +51,7 @@ public class Paciente {
 	private Double peso;
 	
 	@Column(name = "ESTATURA", nullable = false)
-	private Double estatua;
+	private Double estatura;
 	
 	@Column(name = "IMC", nullable = false)
 	private Double imc;

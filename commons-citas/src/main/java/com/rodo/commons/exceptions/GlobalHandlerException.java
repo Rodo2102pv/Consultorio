@@ -1,7 +1,12 @@
 package com.rodo.commons.exceptions;
 
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rodo.commons.dto.*;
+
+import feign.FeignException;
+import feign.RetryableException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -11,6 +16,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 @RestControllerAdvice
@@ -75,5 +82,46 @@ public class GlobalHandlerException {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(),
                         "Error interno del servidor. Por favor, contacte al administrador."));
+    }
+    
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ErrorResponse> handleGenericFeignException(FeignException e) {
+        log.error("Error en la comunicación Feign: " + e.getMessage());
+
+        int status = e.status() > 0 ? e.status() : HttpStatus.INTERNAL_SERVER_ERROR.value();
+
+
+        String remoteMessage = e.contentUTF8();
+        String finalMessage;
+
+        if (remoteMessage != null && !remoteMessage.isEmpty()) {
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode node = mapper.readTree(remoteMessage);
+                finalMessage = node.has("mensaje") ? node.get("mensaje").asText() : remoteMessage;
+            } catch (Exception ex) {
+                finalMessage = remoteMessage;
+            }
+        } else {
+            // 3. Si no hay mensaje remoto, usamos tu switch de respaldo
+            finalMessage = switch (status) {
+                case 400 -> "Solicitud incorrecta al servicio remoto.";
+                case 404 -> "Recurso no encontrado en el servicio remoto.";
+                case 503 -> "Servicio remoto no disponible.";
+                default -> "Error al comunicarse con el servicio remoto.";
+            };
+        }
+        
+        ErrorResponse response = new ErrorResponse(status, finalMessage);
+        return ResponseEntity.status(status).body(response);
+    }
+    
+    
+    @ExceptionHandler(RetryableException.class)
+    public ResponseEntity<ErrorResponse> handleRetryable(RetryableException e) {
+    	log.error("Servicio remoto no disponible o no responde: " + e.getMessage());
+    	ErrorResponse response = new ErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value(),
+    			"Servicio remoto no disponible o no responde");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 }

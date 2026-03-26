@@ -26,7 +26,7 @@ public class PacienteController extends CommonController<PacienteRequest, Pacien
 	@GetMapping("/id-paciente/{id}")
 	public ResponseEntity<PacienteResponse> obtenerPacientePorIdSinEstado(
 			@PathVariable
-			@Positive(message = "debe ser positivo") Long id){
+			@Positive(message = "El ID debe ser positivo") Long id) {
 		return ResponseEntity.ok(service.obtenerPacientePorIdSinEstado(id));
 	}
 	

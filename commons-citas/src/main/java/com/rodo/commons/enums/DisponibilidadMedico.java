@@ -25,4 +25,18 @@ public enum DisponibilidadMedico {
         }
         throw new IllegalArgumentException("Código de disponibilidad no válido: " + codigo);
     }
+	
+	public static DisponibilidadMedico fromDescripcion(String descripcion) {
+	    for (DisponibilidadMedico estado : DisponibilidadMedico.values()) {
+	        if (estado.getDescripcion().equalsIgnoreCase(descripcion)) {
+	            return estado;
+	        }
+	    }
+	    // Si no coincide la descripción, intentamos por el nombre de la constante (ej: DISPONIBLE)
+	    try {
+	        return DisponibilidadMedico.valueOf(descripcion);
+	    } catch (IllegalArgumentException e) {
+	        throw new IllegalArgumentException("Disponibilidad no válida: " + descripcion);
+	    }
+	}
 }

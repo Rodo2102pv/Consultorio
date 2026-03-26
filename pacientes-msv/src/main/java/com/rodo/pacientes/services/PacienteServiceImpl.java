@@ -20,18 +20,16 @@ import lombok.extern.slf4j.Slf4j;
 @AllArgsConstructor
 @Slf4j
 @Transactional
-public class PacienteServiceImpl implements PacienteService{
+public class PacienteServiceImpl implements PacienteService {
 	
 	private final PacienteRepository pacienteRepository;
 	
 	private final PacienteMapper pacienteMapper;
-
 	
 	@Override
 	@Transactional(readOnly = true)
 	public List<PacienteResponse> listar() {
-		log.info("Listanding... ");
-		
+		log.info("Listado de todos los pacientes activos solicitado");
 		return pacienteRepository.findByEstadoRegistro(EstadoRegistro.ACTIVO).stream()
 				.map(pacienteMapper::entityToResponse).toList();
 	}
@@ -39,142 +37,119 @@ public class PacienteServiceImpl implements PacienteService{
 	@Override
 	@Transactional(readOnly = true)
 	public PacienteResponse obtenerPorId(Long id) {
-		// TODO Auto-generated method stub
-		return pacienteMapper.entityToResponse(obtenerPacienteExp(id));
+		return pacienteMapper.entityToResponse(obtenerPacienteOException(id));
 	}
 	
 	@Override
 	@Transactional(readOnly = true)
 	public PacienteResponse obtenerPacientePorIdSinEstado(Long id) {
-		return pacienteMapper.entityToResponse(pacienteRepository.findById(id).orElseThrow(() -> 
-		new RecursoNoEncontradoException("Paciente sin estado no encontrado con el id: "+id)));
+		log.info("Buscando Paciente sin estado con id: {}", id);
+		return pacienteMapper.entityToResponse(pacienteRepository.findById(id).orElseThrow(() ->
+				new RecursoNoEncontradoException("Paciente sin estado no encontrado con id: " + id)));
 	}
 
 	@Override
 	public PacienteResponse registrar(PacienteRequest request) {
-		
-		log.info("Registranding... {}"+request.nombre());
-		
+		log.info("Registrando nuevo Paciente: {}", request.nombre());
+
 		validarTelefonoUnico(request.telefono());
-		log.info("Validanding tel... {}"+request.telefono());
+		validarEmailUnico(request.email());
 		
-		//generarCorreo(request.nombre(), request.apellidoPaterno());
+		Paciente paciente = pacienteMapper.requestToEntity(request);
 		
-		//validarEmailUnico(request.email());
-		log.info("Validanding email... {}"+request.email());
+		paciente.setImc(calcularImc(request.peso(), request.estatura()));
+		paciente.setNumExpediente(generarExpediente(request.telefono()));
 		
-		Double imc = generarImc(request.peso(), 
-				request.estatura());
+		pacienteRepository.save(paciente);
 		
-		String nExp = generarExpd(request.telefono());
-		
-		
-		Paciente paciente = pacienteRepository.save(pacienteMapper.requestToEntity(request, imc, nExp));
-		
-		log.info("Registrado ... {} ", request.nombre() + " " +request.apellidoPaterno());
-		
+		log.info("Nuevo Paciente registrado: {}", request.nombre());
 		return pacienteMapper.entityToResponse(paciente);
 	}
 
 	@Override
 	public PacienteResponse actualizar(PacienteRequest request, Long id) {
+		Paciente paciente = obtenerPacienteOException(id);
 		
-		Paciente paciente = obtenerPacienteExp(id);
+		log.info("Actualizando Paciente con id: {}", id);
 		
-		log.info("Actualizando informacion... {}", request.nombre());
+		validarCambiosUnicos(request, id);
 		
-		paciente.setNombre(request.nombre());
-		paciente.setApellidoPaterno(request.apellidoPaterno());
-		paciente.setApellidoMaterno(request.apellidoMaterno());
-		paciente.setEmail(request.email());
-		paciente.setEdad(request.edad());
-		paciente.setEstatua(request.estatura());
-		paciente.setPeso(request.peso());
-		paciente.setTelefono(request.telefono());
-		paciente.setDireccion(request.direccion());
-		paciente.setEstadoRegistro(EstadoRegistro.ACTIVO);
+		boolean telefonoCambio = !paciente.getTelefono().equals(request.telefono());
+
 		
-		regenerarImc(paciente, request);
-		regenerarExp(paciente, request);
+		if (telefonoCambio) {
+			paciente.setTelefono(request.telefono());
+			paciente.setNumExpediente(generarExpediente(request.telefono()));
+		}
 		
+		boolean cambioImc = !paciente.getPeso().equals(request.peso()) || !paciente.getEstatura().equals(request.estatura());
 		
+		if (cambioImc) {
+			paciente.setPeso(request.peso());
+			paciente.setEstatura(request.estatura());
+			paciente.setImc(calcularImc(request.peso(), request.estatura()));
+		}
+		
+		pacienteMapper.updateEntityFromRequest(request, paciente);
+		
+		log.info("Paciente actualizado con id: {}", id);
 		return pacienteMapper.entityToResponse(paciente);
 	}
 
 	@Override
 	public void eliminar(Long id) {
-		Paciente paciente = obtenerPacienteExp(id);
-		log.info("Eliminanding... {}", id);
+		Paciente paciente = obtenerPacienteOException(id);
+		
+		log.info("Eliminando Paciente con id: {}", id);
 		paciente.setEstadoRegistro(EstadoRegistro.ELIMINADO);
 		
-		log.info("Paciente {} ha sido marcado como eliminado",id );
-		
+		log.info("Paciente con id {} ha sido marcado como eliminado", id);
 	}
 	
-	private Paciente obtenerPacienteExp(Long id) {
-		log.info("Buscanding... {}", id);
+	private Paciente obtenerPacienteOException(Long id) {
+		log.info("Buscando Paciente activo con id: {}", id);
 		
-		return pacienteRepository.findByIdAndEstadoRegistro(id, EstadoRegistro.ACTIVO).orElseThrow(() -> 
-		new RecursoNoEncontradoException("Paciente activo no encontrado :"+ id));
+		return pacienteRepository.findByIdAndEstadoRegistro(id, EstadoRegistro.ACTIVO).orElseThrow(() ->
+				new RecursoNoEncontradoException("Paciente activo no encontrado con id: " + id));
+	}
+	
+	private void validarEmailUnico(String email) {
+		log.info("Validando email único...");
+		if(pacienteRepository.existsByEmailAndEstadoRegistro(email.toLowerCase(), EstadoRegistro.ACTIVO)) {
+			throw new IllegalArgumentException("Ya existe un Paciente registrado con el email: " + email);
+		}
 	}
 	
 	private void validarTelefonoUnico(String telefono) {
-	    log.info("Validando unicidad del teléfono: {}", telefono);
-	    
-	    pacienteRepository.findByTelefonoAndEstadoRegistro(telefono, EstadoRegistro.ACTIVO)
-	        .ifPresent(p -> {
-	            throw new IllegalArgumentException("El teléfono " + telefono + " ya pertenece a un paciente activo con ID: " + p.getId());
-	        });
-	}
-
-	
-	private void validarEmailUnico(String email) {
-	    log.info("Validando unicidad del correo: {}", email);
-	    
-	    pacienteRepository.findByEmailAndEstadoRegistro(email, EstadoRegistro.ACTIVO)
-	        .ifPresent(p -> {
-	            throw new IllegalArgumentException("El email " + email + " ya pertenece a un paciente activo con ID: " + p.getId());
-	        });
-	}
-	
-	private String generarCorreo (String nombre, String aP) {
-		log.info("Generanding email ...");
-		return String.format("%s.%s@gmail.com", nombre, aP).toLowerCase().replace(" ", "");
-	}
-	
-	public Double generarImc(Double peso, Double estatura) {
-		if (peso != null && estatura != null && estatura > 0) {
-			return peso / Math.pow(estatura, 2);
+		log.info("Validando teléfono único...");
+		if(pacienteRepository.existsByTelefonoAndEstadoRegistro(telefono, EstadoRegistro.ACTIVO)) {
+			throw new IllegalArgumentException("Ya existe un Paciente registrado con el teléfiono: " + telefono);
 		}
-		return null;
 	}
 	
-	private void regenerarImc(Paciente paciente, PacienteRequest request) {
+	private void validarCambiosUnicos(PacienteRequest request, Long id) {
 		
-		Double imc = generarImc(request.peso(), 
-				request.estatura());
-		
-		paciente.setImc(imc);
-	}
-	
-	private void regenerarExp(Paciente paciente, PacienteRequest request) {
-		
-		String expd= generarExpd(request.telefono());
-		
-		paciente.setNumExpediente(expd);
-	}
-	
-	private String generarExpd(String telefono) {
-		if(telefono == null || telefono.isEmpty()) {
-			return "exp vacio";
+		if(pacienteRepository.existsByEmailAndIdNotAndEstadoRegistro(request.email().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
+			throw new IllegalArgumentException("Ya existe un Paciente registrado con el email: " + request.email());
 		}
 		
+		if(pacienteRepository.existsByTelefonoAndIdNotAndEstadoRegistro(request.telefono().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
+			throw new IllegalArgumentException("Ya existe un Paciente registrado con el teléfono: " + request.telefono());
+		}
+	}
+	
+	private Double calcularImc(Double peso, Double estatura) {
+		return peso / (estatura * estatura);
+	}
+	
+	
+	private String generarExpediente(String telefono) {
 		StringBuilder expediente = new StringBuilder();
 		
-		for(char digito : telefono.toCharArray()) {
-			expediente.append(digito).append("x");
+		for (char c : telefono.toCharArray()) {
+			expediente.append(c).append("X");
 		}
+		
 		return expediente.toString();
 	}
-	
 }
