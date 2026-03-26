@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.rodo.commons.clients.CitaClient;
 import com.rodo.commons.dto.MedicoRequest;
 import com.rodo.commons.dto.MedicoResponse;
 import com.rodo.commons.enums.DisponibilidadMedico;
@@ -28,13 +29,7 @@ public class MedicoServiceImpl implements MedicoService {
 	
 	private final MedicoMapper medicoMapper;
 	
-	@Override
-	@Transactional(readOnly = true)
-	public String obtenerEstadoPorId(Long id) {
-	    return medicoRepository.findById(id)
-	        .<String>map(m -> m.getEstadoRegistro().toString()) 
-	        .orElseThrow(() -> new IllegalArgumentException("Médico no encontrado con ID: " + id));
-	}
+	private final CitaClient citaClient;
 
 	
 	@Override
@@ -45,20 +40,24 @@ public class MedicoServiceImpl implements MedicoService {
 				.map(medicoMapper::entityToResponse).toList();
 	}
 	
-	/*@Override
-	public void actualizarDisponibilidad(Long id, String disponibilidad) {
-	    // Usamos el nuevo método que creamos en el Enum
-	    DisponibilidadMedico estadoEnum = DisponibilidadMedico.fromDescripcion(disponibilidad);
-	    
-	    medicoRepository.actualizarDisponibilidad(id, estadoEnum);
-	}*/
-	
 	@Override
-	public void actualizarDisponibilidad(Long id, Long codigoDisponibilidad) {
+	public void actualizarDisponibilidad(Long idMedico, Long codigoDisponibilidad) {
+	    // 1. Validar que el médico exista y esté activo
+	    Medico medico = obtenerMedicoOException(idMedico);
 
+	    // 2. REGLA CRÍTICA: Validar que NO tenga citas activas (CONFIRMADAS o EN_CURSO)
+	    Boolean tieneCitasActivas = citaClient.medicoTieneCitasActivas(idMedico);
+	    if (Boolean.TRUE.equals(tieneCitasActivas)) {
+	        throw new IllegalStateException(
+	            "No se puede cambiar la disponibilidad manualmente: el médico tiene citas CONFIRMADAS o EN_CURSO."
+	        );
+	    }
+
+	    // 3. Proceder con la actualización
 	    DisponibilidadMedico estadoEnum = DisponibilidadMedico.fromCodigo(codigoDisponibilidad);
+	    medicoRepository.actualizarDisponibilidad(idMedico, estadoEnum);
 	    
-	    medicoRepository.actualizarDisponibilidad(id, estadoEnum);
+	    log.info("Disponibilidad del médico con id {} actualizada manualmente a {}", idMedico, estadoEnum.name());
 	}
 
 
@@ -117,6 +116,8 @@ public class MedicoServiceImpl implements MedicoService {
 	public void eliminar(Long id) {
 		Medico medico = obtenerMedicoOException(id);
 		
+		validarCitasActivas(id);
+		
 		medico.setEstadoRegistro(EstadoRegistro.ELIMINADO);
 		
 		log.info("Médico con id {} ha sido marcado como eliminado", id);
@@ -133,36 +134,42 @@ public class MedicoServiceImpl implements MedicoService {
 	private void validarEmailUnico(String email) {
 		log.info("Validando email único...");
 		if(medicoRepository.existsByEmailAndEstadoRegistro(email.toLowerCase(), EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Médico registrado con el email: " + email);
+			throw new IllegalStateException("Ya existe un Médico registrado con el email: " + email);
 		}
 	}
 	
 	private void validarTelefonoUnico(String telefono) {
 		log.info("Validando teléfono único...");
 		if(medicoRepository.existsByTelefonoAndEstadoRegistro(telefono, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Médico registrado con el teléfiono: " + telefono);
+			throw new IllegalStateException("Ya existe un Médico registrado con el teléfono: " + telefono);
 		}
 	}
 	
 	private void validarCedulaUnica(String cedula) {
 		log.info("Validando cédula única...");
 		if(medicoRepository.existsByCedulaProfesionalAndEstadoRegistro(cedula, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Médico registrado con la cédula: " + cedula);
+			throw new IllegalStateException("Ya existe un Médico registrado con la cédula: " + cedula);
 		}
 	}
 	
 	private void validarCambiosUnicos(MedicoRequest request, Long id) {
-		
 		if(medicoRepository.existsByEmailAndIdNotAndEstadoRegistro(request.email().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el email: " + request.email());
+			throw new IllegalStateException("Ya existe otro Médico registrado con el email: " + request.email()); // Corregido el texto
 		}
 		
 		if(medicoRepository.existsByTelefonoAndIdNotAndEstadoRegistro(request.telefono().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el teléfono: " + request.telefono());
+			throw new IllegalStateException("Ya existe otro Médico registrado con el teléfono: " + request.telefono()); // Corregido el texto
 		}
 		
 		if(medicoRepository.existsByCedulaProfesionalAndIdNotAndEstadoRegistro(request.cedulaProfesional(), id, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Médico registrado con la cédula: " + request.cedulaProfesional());
+			throw new IllegalStateException("Ya existe otro Médico registrado con la cédula: " + request.cedulaProfesional());
+		}
+	}
+	
+	private void validarCitasActivas(Long idMedico) {
+		Boolean tieneCitas = citaClient.medicoTieneCitasActivas(idMedico);
+		if (Boolean.TRUE.equals(tieneCitas)) {
+			throw new IllegalStateException("No se puede eliminar el médico porque tiene citas CONFIRMADAS o EN_CURSO.");
 		}
 	}
 }

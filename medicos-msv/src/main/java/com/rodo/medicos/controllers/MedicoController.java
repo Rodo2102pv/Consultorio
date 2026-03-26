@@ -13,6 +13,7 @@ import com.rodo.commons.dto.MedicoRequest;
 import com.rodo.commons.dto.MedicoResponse;
 import com.rodo.medicos.services.MedicoService;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 
 @RestController
@@ -30,25 +31,22 @@ public class MedicoController extends CommonController<MedicoRequest, MedicoResp
 		return ResponseEntity.ok(service.obtenerMedicoPorIdSinEstado(id));
 	}
 	
-	@GetMapping("/id-medico/{id:[0-9]+}/estado")
-	public ResponseEntity<String> obtenerEstadoMedico(@PathVariable Long id) {
-	    // Tu lógica para obtener solo el estado (ej: "ACTIVO")
-	    return ResponseEntity.ok(service.obtenerEstadoPorId(id)); 
-	}
 	
-	
-	/*@PutMapping("/id-medico/{id}/disponibilidad")
-	public ResponseEntity<Void> actualizarDisponibilidad(
-	        @PathVariable Long id, 
-	        @RequestParam String disponibilidad) {
+	@PutMapping("/{idMedico}/disponibilidad/{idDisponibilidad}")
+	public ResponseEntity<Void> cambiarDisponibilidad(
+	        @PathVariable("idMedico") 
+	        @Positive(message = "El ID del médico debe ser positivo") Long idMedico, 
+	        @PathVariable("idDisponibilidad") 
+	        @Positive(message = "El ID de la disponibilidad debe ser positivo") Long idDisponibilidad) {
 	    
-	    service.actualizarDisponibilidad(id, disponibilidad);
-	    return ResponseEntity.noContent().build(); // Devuelve 204 si todo sale bien
-	}*/
+	    service.actualizarDisponibilidad(idMedico, idDisponibilidad);
+	    
+	    return ResponseEntity.ok().build();
+	}
 	
 	@PutMapping("/id-medico/{id}/disponibilidad")
 	public ResponseEntity<Void> actualizarDisponibilidad(
-	        @PathVariable Long id, 
+			@Valid @PathVariable Long id, 
 	        @RequestParam Long disponibilidad) { // Cambiado String por Long
 	    
 	    service.actualizarDisponibilidad(id, disponibilidad);

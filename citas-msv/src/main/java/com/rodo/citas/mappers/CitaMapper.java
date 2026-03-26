@@ -68,14 +68,14 @@ public class CitaMapper implements CommonMapper<CitaRequest, CitaResponse, Cita>
         return entity;
 	}
 	
-	public Cita updateEntityFromRequest(CitaRequest request, Cita entity, EstadoCita estadoCita) {
+	/*public Cita updateEntityFromRequest(CitaRequest request, Cita entity, EstadoCita estadoCita) {
 		if(entity == null || request == null) return null;
 		
 		updateEntityFromRequest(request, entity);
         entity.setEstadoCita(estadoCita);
         
         return entity;
-	}
+	}*/
 	
 	private DatosPaciente pacienteResponseToDatosPaciente(PacienteResponse paciente) {
 		if (paciente == null) return null;

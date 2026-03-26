@@ -7,5 +7,11 @@ import com.rodo.commons.services.CrudService;
 public interface CitaService extends CrudService<CitaRequest, CitaResponse>{
 	
 	CitaResponse obtenerCitaPorIdSinEstado(Long id);
+	
+	public Boolean pacienteTieneCitasActivas(Long idPaciente);
+	
+	public Boolean medicoTieneCitasActivas(Long idMedico);
+
+	CitaResponse cambiarEstado(Long idCita, Long idEstadoNuevo);
 
 }

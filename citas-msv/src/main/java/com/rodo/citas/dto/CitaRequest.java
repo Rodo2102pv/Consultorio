@@ -27,10 +27,10 @@ public record CitaRequest(
 		@NotBlank(message = "Los sintomas son requeridos")
 		@Size(min = 20, max = 500,
 			message = "La descripción de los síntomas debe tener entre 20 y 500 caracteres")
-		String sintomas,
+		String sintomas /*,
 		
 		@Positive(message = "El id del estado de la cita debe ser positivo")
-		Long idEstadoCita
+		Long idEstadoCita */	
 ) {
 
 }

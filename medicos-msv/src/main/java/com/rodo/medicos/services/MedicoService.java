@@ -8,8 +8,6 @@ public interface MedicoService extends CrudService<MedicoRequest, MedicoResponse
 
 	
 	MedicoResponse obtenerMedicoPorIdSinEstado(Long id);
-	
-	String obtenerEstadoPorId(Long id);
 
 	void actualizarDisponibilidad(Long id, Long codigoDisponibilidad);
 }

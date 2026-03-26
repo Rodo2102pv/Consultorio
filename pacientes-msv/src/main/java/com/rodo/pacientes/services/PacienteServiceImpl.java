@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.rodo.commons.clients.CitaClient;
 import com.rodo.commons.dto.PacienteRequest;
 import com.rodo.commons.dto.PacienteResponse;
 import com.rodo.commons.enums.EstadoRegistro;
@@ -25,6 +26,8 @@ public class PacienteServiceImpl implements PacienteService {
 	private final PacienteRepository pacienteRepository;
 	
 	private final PacienteMapper pacienteMapper;
+	
+	private final CitaClient citaClient;
 	
 	@Override
 	@Transactional(readOnly = true)
@@ -70,6 +73,8 @@ public class PacienteServiceImpl implements PacienteService {
 	public PacienteResponse actualizar(PacienteRequest request, Long id) {
 		Paciente paciente = obtenerPacienteOException(id);
 		
+		validarCitasActivas(id);
+		
 		log.info("Actualizando Paciente con id: {}", id);
 		
 		validarCambiosUnicos(request, id);
@@ -100,6 +105,8 @@ public class PacienteServiceImpl implements PacienteService {
 	public void eliminar(Long id) {
 		Paciente paciente = obtenerPacienteOException(id);
 		
+		validarCitasActivas(id);
+		
 		log.info("Eliminando Paciente con id: {}", id);
 		paciente.setEstadoRegistro(EstadoRegistro.ELIMINADO);
 		
@@ -116,25 +123,24 @@ public class PacienteServiceImpl implements PacienteService {
 	private void validarEmailUnico(String email) {
 		log.info("Validando email único...");
 		if(pacienteRepository.existsByEmailAndEstadoRegistro(email.toLowerCase(), EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el email: " + email);
+			throw new IllegalStateException("Ya existe un Paciente registrado con el email: " + email); // Lanzamos IllegalStateException para el 409
 		}
 	}
 	
 	private void validarTelefonoUnico(String telefono) {
 		log.info("Validando teléfono único...");
 		if(pacienteRepository.existsByTelefonoAndEstadoRegistro(telefono, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el teléfiono: " + telefono);
+			throw new IllegalStateException("Ya existe un Paciente registrado con el teléfono: " + telefono);
 		}
 	}
 	
 	private void validarCambiosUnicos(PacienteRequest request, Long id) {
-		
 		if(pacienteRepository.existsByEmailAndIdNotAndEstadoRegistro(request.email().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el email: " + request.email());
+			throw new IllegalStateException("Ya existe otro Paciente registrado con el email: " + request.email());
 		}
 		
 		if(pacienteRepository.existsByTelefonoAndIdNotAndEstadoRegistro(request.telefono().toLowerCase(), id, EstadoRegistro.ACTIVO)) {
-			throw new IllegalArgumentException("Ya existe un Paciente registrado con el teléfono: " + request.telefono());
+			throw new IllegalStateException("Ya existe otro Paciente registrado con el teléfono: " + request.telefono());
 		}
 	}
 	
@@ -151,5 +157,12 @@ public class PacienteServiceImpl implements PacienteService {
 		}
 		
 		return expediente.toString();
+	}
+	
+	private void validarCitasActivas(Long idPaciente) {
+		Boolean tieneCitas = citaClient.pacienteTieneCitasActivas(idPaciente);
+		if (Boolean.TRUE.equals(tieneCitas)) {
+			throw new IllegalStateException("No se puede actualizar ni eliminar el paciente porque tiene citas CONFIRMADAS o EN_CURSO.");
+		}
 	}
 }
